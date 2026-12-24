@@ -1,0 +1,34 @@
+# Python & virtualenv
+venv/
+__pycache__/
+*.py[cod]
+*.tmp
+*.lock
+
+# Runtime user data, credentials & sessions
+*.session
+*.session-journal
+tgauto/web/data/
+tgauto/web/avatars/
+tgauto/web/logs/
+tgauto/web/security_private/
+tgauto/web/_ADM_BOOTSTRAP
+tgauto/web/admins.json
+tgauto/web/adm_sessions.json
+tgauto/web/users.json
+tgauto/web/sessions.json
+tgauto/web/cards.json
+tgauto/web/ip_bans.json
+tgauto/web/me_cache.json
+tgauto/web/sites.json
+tgauto/web/sys_opt_config.json
+tgauto/web/*_history_cache.json
+
+# Large runtime datasets & backups
+tgauto/*_dataset.json
+tgauto/algo_peaks_*.json
+tgauto/n28-frontend/
+.backup_*/
+*.gz
+.env
+.env.*

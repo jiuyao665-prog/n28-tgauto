@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>登录 · 419FT 控制台</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="auth-shell">
+
+    <!-- ===== 左：控制台介绍 ===== -->
+    <aside class="auth-hero">
+      <a class="brand" href="login.html">
+        <img class="brand-logo dk" src="assets/img/logo-mono-light.png" alt="419FT">
+        <img class="brand-logo lt" src="assets/img/logo-mono-dark.png" alt="419FT">
+      </a>
+
+      <div>
+        <div class="eyebrow">STRATEGY · AUTOBET</div>
+        <h1>主打策略与自动下注<br>的一体化控制台</h1>
+      </div>
+
+      <p class="hero-sub">
+        内置多算法杀号引擎、马丁倍投状态机与自定义玩法编排，
+        通过 Telegram 机器人对接投注群，封盘前自动下发注单并按真实开奖结算。
+      </p>
+
+      <ul class="hero-feat">
+        <li><b>算法大厅</b><span>— 11 种杀号算法 × 17 个位置，每期开奖后实时重算</span></li>
+        <li><b>自带策略</b><span>— 七码覆盖马丁，动态回本公式 + 安全系数 c 校验</span></li>
+        <li><b>自定义玩法</b><span>— 多条策略同时运行，阶梯金额与中文逗号自动容错</span></li>
+        <li><b>自动下注</b><span>— 封盘前 N 秒组单下发，逐期结算并记录连输档位</span></li>
+      </ul>
+
+      <div class="hero-stat">
+        <div class="hs"><span class="hs-k">算法</span><span class="hs-v">11</span></div>
+        <div class="hs"><span class="hs-k">预测位置</span><span class="hs-v">17</span></div>
+        <div class="hs"><span class="hs-k">玩法大类</span><span class="hs-v">9</span></div>
+      </div>
+
+      <div class="hero-foot">LOCAL CONSOLE · v6</div>
+    </aside>
+
+    <!-- ===== 右：登录表单 ===== -->
+    <main class="auth-panel">
+      <section class="auth-card">
+        <div class="card-kicker">
+          <span class="k">账号登录</span>
+          <span class="st"><i class="dot" id="be-dot"></i><span id="be-txt">检测服务…</span></span>
+        </div>
+
+        <div class="eyebrow">SECURE LOGIN</div>
+        <h1>安全登录</h1>
+        <p class="sub">请输入账号密码登录。没有账号可先注册。</p>
+
+        <div class="alert" id="err" hidden></div>
+
+        <form id="login-form" autocomplete="on">
+          <label for="username">账号</label>
+          <input id="username" name="username" autocomplete="username" maxlength="80" placeholder="请输入账号" required>
+
+          <label for="password">密码</label>
+          <div class="pw-wrap">
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="请输入密码" required>
+            <button class="pw-eye" type="button" id="pw-eye" title="显示 / 隐藏密码" aria-label="显示密码">
+              <svg viewBox="0 0 24 24" id="eye-ic"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+
+          <label for="captcha">人机验证（5 位字符）</label>
+          <div class="captcha-row">
+            <input id="captcha" name="captcha" autocomplete="off" maxlength="8" placeholder="输入右图 5 位字符" required>
+            <img id="cap-img" class="captcha-canvas" width="228" height="52" alt="点击刷新验证码" title="点击刷新验证码" style="cursor:pointer">
+          </div>
+          <input id="website-hp" name="website_url" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+
+          <div class="auth-row">
+            <label class="auth-ck"><input type="checkbox" id="remember">记住账号</label>
+            <a class="auth-link" href="password.html">忘记密码？联系管理员更改</a>
+          </div>
+
+          <button class="btn primary block" type="submit" id="submit-btn">进入控制台</button>
+        </form>
+
+<div class="auth-foot">
+          还没有账号？<a href="register.html">注册账号</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="assets/mock-v1794799380.js?v=1794799380"></script>
+  <script>
+  (function () {
+    var capToken = '';
+    var capImg = document.getElementById('cap-img');
+
+    /* 服务端一次性图形验证码（答案只在服务端内存，防绕过与离线爆破） */
+    function refreshCaptcha () {
+      var inp = document.getElementById('captcha');
+      if (inp) inp.value = '';
+      if (!capImg) return;
+      capImg.style.opacity = '0.4';
+      request('/auth/captcha').then(function (res) {
+        capImg.style.opacity = '1';
+        var d = (res && res.data) || {};
+        if (d.token && d.img) {
+          capToken = d.token;
+          capImg.src = d.img;
+        } else {
+          capToken = '';
+          capImg.alt = '获取失败，点击重试';
+        }
+      }).catch(function () {
+        capImg.style.opacity = '1';
+        capToken = '';
+      });
+    }
+    refreshCaptcha();
+    if (capImg) capImg.onclick = refreshCaptcha;
+
+    /* ---------- 服务可用性指示 ---------- */
+    (function () {
+      var dot = document.getElementById('be-dot');
+      var txt = document.getElementById('be-txt');
+      function set (ok) {
+        dot.className = 'dot ' + (ok ? 'on' : 'off');
+        txt.textContent = ok ? '服务在线' : '服务离线（本地演示）';
+      }
+      if (typeof backendAlive === 'function') {
+        backendAlive().then(function (alive) { set(!!alive); }).catch(function () { set(false); });
+      } else {
+        fetch('/api/ping', { cache: 'no-store' })
+          .then(function (r) { set(r && r.ok); }).catch(function () { set(false); });
+      }
+    })();
+
+    /* ---------- 密码显隐 ---------- */
+    var pw = document.getElementById('password');
+    var eye = document.getElementById('pw-eye');
+    var EYE_OPEN = '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>';
+    var EYE_OFF = '<path d="M3 3l18 18"/><path d="M10.6 5.2A9.9 9.9 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.4 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
+    eye.onclick = function () {
+      var show = pw.type === 'password';
+      pw.type = show ? 'text' : 'password';
+      document.getElementById('eye-ic').innerHTML = show ? EYE_OFF : EYE_OPEN;
+      eye.title = show ? '隐藏密码' : '显示密码';
+      pw.focus();
+    };
+
+    /* ---------- 记住账号 ---------- */
+    var REM = 'n28-remember';
+    var uInp = document.getElementById('username');
+    var ck = document.getElementById('remember');
+    try {
+      var saved = localStorage.getItem(REM);
+      if (saved) { uInp.value = saved; ck.checked = true; }
+    } catch (e) {}
+
+    /* ---------- 错误提示 ---------- */
+    function showErr (msg) {
+      var e2 = document.getElementById('err');
+      e2.textContent = msg;
+      e2.hidden = false;
+    }
+    function hideErr () { document.getElementById('err').hidden = true; }
+    /* ---------- 提交登录 ---------- */
+    var form = document.getElementById('login-form');
+    var btn = document.getElementById('submit-btn');
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      hideErr();
+      var username = uInp.value.trim();
+      var password = pw.value;
+      var captcha = document.getElementById('captcha').value.trim();
+      if (!username || !password) { showErr('请输入账号和密码'); return; }
+      if (!capToken) { showErr('验证码未加载，请点图片刷新'); refreshCaptcha(); return; }
+      if (!captcha) { showErr('请输入图片中的字符'); return; }
+      btn.disabled = true;
+      btn.textContent = '登录中…';
+      function restore () { btn.disabled = false; btn.textContent = '进入控制台'; }
+      var hp = (document.getElementById('website-hp') && document.getElementById('website-hp').value) || '';
+      request('/auth/login', {
+        method: 'POST',
+        body: { username: username, password: password, captchaToken: capToken, captchaCode: captcha, website_url: hp },
+      }).then(function (res) {
+        if (res && res.ok) {
+          try { localStorage.setItem('n28-token', res.token || ''); } catch (e) {}
+          try { localStorage.setItem('n28-user', (res.user && res.user.name) || username); } catch (e) {}
+          try {
+            if (ck.checked) localStorage.setItem(REM, username);
+            else localStorage.removeItem(REM);
+          } catch (e) {}
+          toast('登录成功，正在进入控制台');
+          setTimeout(function () { location.href = 'index.html'; }, 300);
+          return;
+        }
+        restore();
+        showErr((res && res.error) || '登录失败');
+        refreshCaptcha();
+      }).catch(function () {
+        restore();
+        showErr('登录请求异常，请重试');
+        refreshCaptcha();
+      });
+    });
+    /* ---------- 已登录则直接进控制台（先验 token，避免互踢死循环） ---------- */
+    try {
+      if (typeof Auth !== 'undefined' && Auth.get && Auth.get()) {
+        fetch('/api/user/info', { headers: { Authorization: 'Bearer ' + Auth.get() }, cache: 'no-store' })
+          .then(function (r) { if (r && r.ok) return r.json(); throw new Error('bad'); })
+          .then(function (j) { if (j && j.code === 0) location.replace('index.html'); })
+          .catch(function () {
+            var off = (typeof CONFIG !== 'undefined' && CONFIG && !CONFIG.useBackend);
+            if (off) { location.replace('index.html'); return; }
+            try { localStorage.removeItem('n28-token'); } catch (e) {}
+          });
+      }
+    } catch (e) {}
+  })();
+  </script>
+</body>
+</html>
