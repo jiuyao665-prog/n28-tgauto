@@ -1273,12 +1273,16 @@ class TGWorker:
                 self._ctx_bound(coro, self.owner, _cur_mode), self.loop)
             return fut.result(timeout=timeout)
         except concurrent.futures.TimeoutError:
+            try:
+                fut.cancel()
+            except Exception:
+                pass
             self.last_error = "TG 请求超时(%ss)：网络不通" % timeout
             try:
                 print("[tg] submit timeout %ss" % timeout, flush=True)
             except Exception:
                 pass
-            return {"ok": False, "error": self.last_error}
+            return {"ok": False, "error": self.last_error, "msg": self.last_error, "timeout": True}
         except Exception as e:
             self.last_error = "TG 调用异常: %s" % e
             try:

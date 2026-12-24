@@ -1397,8 +1397,18 @@ def _retry_send_msg(tg, target, text, deadline_sec=None, elapsed=0.0,
                          % (target, RETRY_MAX), "warn")
             break
 
-        msg = str(r.get("msg") or "")
+        msg = str(r.get("msg") or r.get("error") or "")
         up = msg.upper()
+        # 【防卡顿重复下注】超时类错误极可能已实际发往 Telegram，绝不盲目重试，避免卡顿时连发 2~3 单！
+        if r.get("timeout") or ("超时" in msg) or ("TIMEOUT" in up) or ("TIMED OUT" in up) or ("TIMEDOUT" in up):
+            _log_or_noop(log, "  [防重跳过] %s 请求超时（%s），可能已发出，不再重试以防重复下注"
+                         % (target, msg[:80] or "timeout"), "warn")
+            break
+        # 永久性未授权/禁言类错误无需白费 3 次重试
+        if any(k in msg for k in ("未授权", "未登录", "已被踢", "禁言")) or any(
+                k in up for k in ("AUTH_KEY", "CHAT_WRITE_FORBIDDEN", "USER_BANNED", "CHANNEL_PRIVATE")):
+            _log_or_noop(log, "  [跳过重试] %s 不可重试错误：%s" % (target, msg[:80]), "warn")
+            break
         wait = RETRY_GAP
         # 限流时按 TG 给的时间走（+1 秒余量）
         if any(k in up for k in ("FLOOD", "TOO MANY", "RETRY", "SLOWMODE")):
@@ -1745,6 +1755,27 @@ def _start_bg_send(cfg, windows, text, tg, log, deadline_sec=None, issue=None, s
     t = threading.Thread(target=_run, name="bgsend-%s-%s" % (owner, mode), daemon=True)
     t.start()
     return t
+
+
+_DISPATCHED_LOCK = threading.Lock()
+_DISPATCHED_ISSUES = set()  # (owner, mode, issue) 进程级原子去重，防止并发保存 settings 冲掉 sentIssues 导致同期重发
+
+
+def _claim_dispatch_issue(owner, mode, issue):
+    key = (str(owner or "admin"), str(mode or "jnd28"), str(issue or ""))
+    with _DISPATCHED_LOCK:
+        if key in _DISPATCHED_ISSUES:
+            return False
+        if len(_DISPATCHED_ISSUES) > 4000:
+            _DISPATCHED_ISSUES.clear()
+        _DISPATCHED_ISSUES.add(key)
+        return True
+
+
+def _is_dispatch_claimed(owner, mode, issue):
+    key = (str(owner or "admin"), str(mode or "jnd28"), str(issue or ""))
+    with _DISPATCHED_LOCK:
+        return key in _DISPATCHED_ISSUES
 
 
 def tick(state, pc28, tg, log, GAME_TYPE="jnd28"):
@@ -2271,7 +2302,8 @@ def tick(state, pc28, tg, log, GAME_TYPE="jnd28"):
     #   无论内存怎么重置都不会同期重发。
     _sent_list = (state.get("settings") or {}).get("sentIssues") or []
     _sent_set = set(str(x) for x in _sent_list)
-    already = (str(nxt_issue) == str(RT.get("pre_sent_issue"))) or (str(nxt_issue) in _sent_set)
+    _cur_owner_dedup = (_uc.get_current() if _uc is not None else "admin") or "admin"
+    already = (str(nxt_issue) == str(RT.get("pre_sent_issue"))) or (str(nxt_issue) in _sent_set) or _is_dispatch_claimed(_cur_owner_dedup, GAME_TYPE, nxt_issue)
     if not in_window:
         return None
     if already:
@@ -2749,6 +2781,11 @@ def tick(state, pc28, tg, log, GAME_TYPE="jnd28"):
             _st2["sentIssues"] = _sal2[-200:]
         except Exception as _e:
             log("期号占位失败: %r" % (_e,), "warn")
+        _cur_owner_claim = (_uc.get_current() if _uc is not None else "admin") or "admin"
+        if not _claim_dispatch_issue(_cur_owner_claim, GAME_TYPE, nxt_issue):
+            log("下期%s 已占位跳过重复发送" % (nxt_issue,), "info")
+            return "pre-already-claimed:%s" % nxt_issue
+        RT["pre_sent_issue"] = str(nxt_issue)
         if windows and tg:
             # 【mkfix·核心】后台线程发送，tick 立即返回，不再堵死单线程轮询。
             # 详见 _start_bg_send 的说明（这是「只有一个号能下注」的根因修复）。
